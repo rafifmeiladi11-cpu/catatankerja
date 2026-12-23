@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>Catatan Kerja</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172033;background:#f3f5f8}
+*{box-sizing:border-box}
+body{margin:0;padding:18px 14px 36px}
+.app{max-width:520px;margin:auto}
+header{background:#111827;color:white;padding:22px;border-radius:20px;margin-bottom:16px}
+h1{font-size:23px;margin:0 0 5px}
+.muted{color:#aeb8c8;font-size:13px}
+#clock{font-size:29px;font-weight:750;letter-spacing:.5px;margin-top:17px}
+#today{font-size:13px;color:#cbd5e1}
+.card{background:white;border-radius:18px;padding:17px;margin:12px 0;box-shadow:0 5px 20px #14213d0b}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+button{border:0;border-radius:13px;padding:15px 10px;font-size:15px;font-weight:700;cursor:pointer}
+.in{background:#16794b;color:white}
+.out{background:#e8edf4;color:#172033}
+button:disabled{opacity:.42;cursor:not-allowed}
+.status{font-size:14px;padding:11px 12px;background:#f1f5f9;border-radius:11px;margin-top:12px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#f7f9fc;border-radius:13px;padding:13px}
+.stat strong{font-size:22px;display:block}
+.stat span{font-size:12px;color:#687386}
+h2{font-size:16px;margin:0 0 12px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools button{font-size:12px;padding:10px 12px;background:#edf1f6;color:#243047}
+.entry{border-top:1px solid #edf0f4;padding:12px 0;display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.entry:first-of-type{border-top:0}
+.date{font-weight:700}
+.times{color:#5b6678;text-align:right}
+.empty{color:#7b8492;font-size:13px;padding:12px 0}
+small{color:#6b7280;line-height:1.5;display:block;margin-top:12px}
+.notice{font-size:12px;color:#647084;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<h1>Catatan Kerja</h1>
+<div class="muted">Absensi pribadi · tekan tombol, waktu tersimpan otomatis</div>
+<div id="clock">--:--:--</div>
+<div id="today"></div>
+</header>
+
+<section class="card">
+<h2>Absensi hari ini</h2>
+<div class="actions">
+<button class="in" id="inBtn" onclick="checkIn()">＋ CATAT MASUK</button>
+<button class="out" id="outBtn" onclick="checkOut()">✓ CATAT PULANG</button>
+</div>
+<div class="status" id="status">Belum ada catatan hari ini.</div>
+<div class="notice">Waktu mengikuti jam dan zona waktu HP kamu.</div>
+</section>
+
+<section class="card">
+<h2>Ringkasan bulan ini</h2>
+<div class="stats">
+<div class="stat"><strong id="days">0</strong><span>Hari tercatat</span></div>
+<div class="stat"><strong id="hours">0j 0m</strong><span>Total durasi tercatat</span></div>
+</div>
+</section>
+
+<section class="card">
+<h2>Riwayat kehadiran</h2>
+<div class="tools">
+<button onclick="exportCSV()">Unduh CSV / Excel</button>
+<button onclick="clearAll()">Hapus semua data</button>
+</div>
+<div id="history"></div>
+<small>Data disimpan di browser pada perangkat ini. Jangan hapus data browser atau pindah perangkat sebelum mengunduh cadangan CSV.</small>
+</section>
+</div>
+
+<script>
+const KEY='catatan-kerja-v1';
+let records=JSON.parse(localStorage.getItem(KEY)||'[]');
+
+const pad=n=>String(n).padStart(2,'0');
+const dateKey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const time=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const pretty=k=>{
+const [y,m,d]=k.split('-');
+return `${d}/${m}/${y}`;
+};
+
+function save(){
+localStorage.setItem(KEY,JSON.stringify(records));
+render();
+}
+
+function todayRecord(){
+return records.find(r=>r.date===dateKey(new Date()));
+}
+
+function tick(){
+const d=new Date();
+document.getElementById('clock').textContent=time(d);
+document.getElementById('today').textContent=d.toLocaleDateString('id-ID',{
+weekday:'long',day:'numeric',month:'long',year:'numeric'
+});
+}
+
+function checkIn(){
+const k=dateKey(new Date());
+let r=records.find(x=>x.date===k);
+if(r&&r.in){
+alert('Jam masuk hari ini sudah tercatat.');
+return;
+}
+if(!r){
+r={date:k,in:null,out:null};
+records.push(r);
+}
+r.in=time(new Date());
+save();
+}
+
+function checkOut(){
+const k=dateKey(new Date());
+let r=records.find(x=>x.date===k);
+if(!r||!r.in){
+alert('Catat jam masuk terlebih dahulu.');
+return;
+}
+if(r.out){
+alert('Jam pulang hari ini sudah tercatat.');
+return;
+}
+r.out=time(new Date());
+save();
+}
+
+function minutesBetween(a,b){
+const [ah,am]=a.split(':').map(Number);
+const [bh,bm]=b.split(':').map(Number);
+return (bh*60+bm)-(ah*60+am);
+}
+
+function duration(r){
+if(!r.in||!r.out)return 0;
+let n=minutesBetween(r.in,r.out);
+return n<0?n+1440:n;
+}
+
+function render(){
+const r=todayRecord();
+document.getElementById('inBtn').disabled=!!(r&&r.in);
+document.getElementById('outBtn').disabled=!(r&&r.in)||!!(r&&r.out);
+
+document.getElementById('status').textContent=r?
+`Masuk: ${r.in||'—'} | Pulang: ${r.out||'belum dicatat'}`:
+'Belum ada catatan hari ini.';
+
+const now=new Date();
+const month=dateKey(now).slice(0,7);
+const list=records.filter(x=>x.date.startsWith(month));
+const mins=list.reduce((s,x)=>s+duration(x),0);
+
+document.getElementById('days').textContent=list.length;
+document.getElementById('hours').textContent=
+`${Math.floor(mins/60)}j ${mins%60}m`;
+
+const sorted=[...records].sort((a,b)=>b.date.localeCompare(a.date));
+
+document.getElementById('history').innerHTML=sorted.length?
+sorted.map(x=>`
+<div class="entry">
+<div>
+<div class="date">${pretty(x.date)}</div>
+<div class="notice">${x.out?'Selesai':'Belum lengkap'}</div>
+</div>
+<div class="times">
+Masuk ${x.in||'—'}<br>
+Pulang ${x.out||'—'}
+</div>
+</div>`).join(''):
+'<div class="empty">Belum ada riwayat. Tekan “Catat Masuk” untuk mulai.</div>';
+}
+
+function exportCSV(){
+const rows=[
+['Tanggal','Jam Masuk','Jam Pulang','Durasi (menit)'],
+...records.slice().sort((a,b)=>a.date.localeCompare(b.date))
+.map(r=>[r.date,r.in||'',r.out||'',duration(r)])
+];
+
+const csv='\ufeff'+rows.map(row=>
+row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')
+).join('\n');
+
+const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+const url=URL.createObjectURL(blob);
+const a=document.createElement('a');
+a.href=url;
+a.download='catatan-kehadiran.csv';
+a.click();
+URL.revokeObjectURL(url);
+}
+
+function clearAll(){
+if(confirm('Yakin ingin menghapus seluruh catatan? Tindakan ini tidak bisa dibatalkan.')){
+records=[];
+save();
+}
+}
+
+tick();
+setInterval(tick,1000);
+render();
+</script>
+</body>
+</html>
